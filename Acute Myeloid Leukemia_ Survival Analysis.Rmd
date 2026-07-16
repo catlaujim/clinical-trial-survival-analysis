@@ -1,0 +1,736 @@
+---
+title: "Survival Analysis"
+author: "Cathy Jimenez and Brigid McBride"
+date: "2025-04-07"
+output: html_document
+---
+
+
+
+
+```{r}
+
+# Packages
+library(survival)
+library(ggplot2)
+library(finalfit)
+library(writexl)
+library(ggsurvfit)
+library(survminer)
+library(simPH)
+library(lmtest)
+library(tidyverse)
+```
+
+
+
+
+```{r}
+# Acute myeloid leukemia: Cancer of the bone marrow
+# https://vincentarelbundock.github.io/Rdatasets/doc/survival/myeloid.html
+
+data(cancer, package="survival")
+
+```
+
+
+
+
+
+```{r}
+
+head(myeloid,10)
+```
+
+
+
+
+##### id - subject identifier, 1-646
+##### trt - treatment arm A or B
+##### sex - f=female, m=male
+##### flt3 - mutations of the FLT3 gene, a factor with levels of A, B, C
+##### futime - time to death or last follow-up
+##### death - 1 if futime is a death, 0 for censoring
+##### txtime - time to hematropetic stem cell transplant
+##### crtime - time to complete response
+##### rltime - time to relapse of disease
+
+
+
+
+
+```{r}
+paste("Acute myeloid leukemia data has ", 
+      dim(myeloid)[1], " respondents and ", 
+      dim(myeloid)[2]-1, " features.")
+```
+
+
+
+```{r}
+
+
+explanatory <- c("sex",
+                 "flt3",
+                 "futime",
+                 "death",
+                 "txtime",
+                 "crtime",
+                 "rltime")
+treatment <- "trt"
+
+survivalChart <- myeloid %>%
+  summary_factorlist(dependent = treatment, 
+                     explanatory= explanatory,
+                     na_include = TRUE,
+                     p=TRUE,
+                     total_col = TRUE)
+
+```
+
+
+```{r}
+
+
+# path <- "C:\\Users\\cathy\\Downloads\\survivalChart.xlsx"
+
+#write_xlsx(survivalChart, path)
+
+survivalChart
+
+
+```
+
+
+
+
+##### Mutations in the FLT3 domain occur in about 1/3 of AML patients, the additional agent in treatment arm B was presumed to target this anomaly. All subjects had a FLT mutation, either internal tandem duplications (ITD) (divided into low vs high) +- mutations in the TKD domain, or TKD mutations only. This was a stratification factor for treatment assignment in the study. The levels of A, B, C correspond to increasing severity of the mutation burden
+
+
+
+
+```{r}
+head(Surv(myeloid$futime, myeloid$death==1), 10)
+```
+
+
+
+
+```{r}
+arrange(myeloid,futime)
+```
+
+
+
+
+
+```{r}
+
+
+#creating survival object
+
+Y = Surv(myeloid$futime, myeloid$death)
+```
+
+
+
+
+
+```{r}
+#creating overall survival curve ~1
+km.model <- survfit(Y ~ 1)
+```
+
+
+
+
+
+```{r}
+summary(myeloid$futime)
+```
+
+
+
+```{r}
+
+# median survival time is 1220 days
+
+km.model
+```
+
+
+
+
+
+```{r}
+
+#km
+
+summary(km.model)
+```
+
+
+
+
+
+
+```{r}
+
+# KM
+# 
+# plot(km.model, 
+#      xlab ="Time (days)", 
+#      ylab = "Survival Probability (%)", 
+#      main = "KM-Model", 
+#      las = 1, ## rotate y-axis labels
+#      mark.time = TRUE, ## this allows to visualise at what time were the observations censored
+#      )
+# abline(h = 0.5, col= "red")
+
+
+
+```
+
+
+
+
+
+```{r}
+# KM
+
+survfit2(Y ~ 1, data = myeloid) %>% 
+  ggsurvfit() +
+  labs(title = "Overall KM Plot", 
+       x = "Time (Days)", 
+       y = "Survival Probability (%)") +
+  scale_ggsurvfit() +
+  geom_hline(yintercept = 0.5) +
+  add_confidence_interval()
+```
+
+
+
+```{r}
+# KM Alternative
+
+gg_kmModel <- ggsurvfit(km.model) + 
+  labs(title = "Overall KM Plot",
+       x = "Time (Days)",
+       y = "Survival Probability (%)") + 
+  scale_ggsurvfit() + 
+  geom_hline(yintercept = 0.5) + 
+  add_confidence_interval()
+```
+
+
+
+
+
+```{r}
+
+# KM Alternative
+plot(gg_kmModel)
+```
+
+
+```{r}
+kmfit_trt <- survfit(Y ~ myeloid$trt, 
+                     data = myeloid)
+```
+
+
+```{r}
+summary(kmfit_trt)
+```
+
+
+
+
+
+
+
+```{r}
+kmfit_trt
+```
+
+
+Treatment A = Placebo
+Treatment B = Treatment
+Median Survival time for respondents given placebo is 707 days
+Median Survival time for respondents given treatment is 2283 days
+
+
+
+```{r}
+
+# plot(kmfit_trt, 
+#      xlab ="Time (days)", 
+#      ylab = "% Alive = S(t)", 
+#      main = "KM-Model", 
+#      las = 1, ## rotate y-axis labels
+#      lwd = 2,
+#      col = c("black", "blue"),
+#      mark.time = TRUE ## this allows to visualise at what time were the observations censored
+#      )
+# abline(h = 0.5, col= "red")
+# legend(18,0.95, legend=c("Treatment Arm A", "Treatment Arm B"), lty = 1, lwd = 2, bty = "", cex = 0.6, col = c("black", "blue"))
+```
+
+```{r}
+gg_kmfit_trt <- survfit2(Y ~ myeloid$trt, data = myeloid) %>% 
+  ggsurvfit() +
+  labs(
+    title = "KM Plot - Treatment",
+    x = "Time (Days)",
+    y = "Survival Probability (%)"
+  ) +
+  scale_ggsurvfit() +
+  scale_color_manual(values = c('blue', 'magenta'),
+                     labels = c("placebo", "treatment"))+
+  scale_fill_manual(values = c('blue','magenta'),
+                    labels = c('placebo', 'treatment'))+
+  geom_hline(yintercept = 0.5) +
+  add_confidence_interval()
+```
+
+
+```{r}
+plot(gg_kmfit_trt)
+```
+
+
+
+
+
+
+```{r}
+
+#Log-Rank Test
+
+
+
+survdiff(Surv(futime, death == 1) ~ trt ,
+         data = myeloid)
+
+
+
+```
+
+
+
+ Chi-squaretest
+ OverallcomparisonofKM
+ curves
+ Observedversusexpected
+ counts
+ Categoriesdefinedbyordered
+ failuretimes
+ 
+ Ho: no difference between survival curves
+ H1: curves are statistically significant
+ 
+ Log-rank statistic 9.6 X^2 with 1 df
+ under Ho
+ With a p-value of .002 we reject Ho; Survival curves are statistically significant
+
+ 
+
+
+
+
+```{r}
+
+kmfit_flt3 = survfit(Y ~ myeloid$flt3)
+
+
+```
+
+
+
+
+
+```{r}
+
+
+# plot(kmfit_flt3, 
+#      xlab ="Time (days)", 
+#      ylab = "Survival Probability (%)", 
+#      main = "KM-Model", 
+#      las = 1, ## rotate y-axis labels
+#      lwd = 2,
+#      col = c("black", "blue", "darkgreen"),
+#      mark.time = TRUE ## this allows to visualize at what time were the observations censored
+#      )
+# abline(h = 0.5, 
+#        col= "red")
+# legend(18,0.95, 
+#        legend=c("Level A", "Level B", "Level C"), 
+#        lty = 1, 
+#        lwd = 2, 
+#        bty = "", 
+#        cex = 0.6, 
+#        col = c("black", "blue","darkgreen")
+#        )
+```
+
+Prognosis for flt3(A) is comparatively better that flt3(C) and flt3(B)  
+Median survival time for respondents with flt3(A) is NA days
+Median survival time for respondents with flt3(C) is 511 days
+Median survival time for respondents with flt3(B) is 1409 days
+
+
+
+
+```{r}
+kmfit_flt3
+```
+
+
+
+```{r}
+
+
+survdiff(Surv(futime, death == 1)~ myeloid$flt3,
+         data = myeloid)
+
+```
+
+
+The log rank statistic is 24.1 follow X^2 distribution and has 2 degrees of freedom under the null hypothesis
+Ho: There is no difference in survival curves
+H1: Difference in survival curves are statistically significant
+
+Reject null hypothesis with a p-value 6e-06 
+Difference in survival curves are statistically significant 
+
+
+```{r}
+gg_kmfit_flt3 <- survfit2(Y ~ myeloid$flt3, data = myeloid) %>% 
+  ggsurvfit() +
+  labs(
+    title = "KM Plot - flt3",
+    x = "Time (Days)",
+    y = "Survival Probability (%)"
+  ) +
+  scale_ggsurvfit() +
+  geom_hline(yintercept = 0.5) +
+  scale_color_manual(values = c('blue', 'magenta', "green"),
+                     labels = c("TKD Only", "Low ITD Ratio", "High ITD Ratio"))+
+  scale_fill_manual(values = c('blue','magenta', "green"),
+                    labels = c("TKD Only", "Low ITD Ratio", "High ITD Ratio"))+
+  add_confidence_interval()
+```
+
+```{r}
+plot(gg_kmfit_flt3)
+```
+
+
+```{r}
+cox.ph <- coxph(Surv(futime, death == 1)~trt + flt3 ,data = myeloid)
+```
+
+```{r}
+summary(cox.ph)
+```
+
+
+
+
+
+
+```{r}
+
+#testing the proportional hazard model
+cox.zph(cox.ph)
+```
+
+
+```{r}
+
+strat_cox.ph <- coxph(Surv(futime, death == 1)~trt + strata(flt3) ,data = myeloid)
+```
+
+
+
+```{r}
+summary(strat_cox.ph)
+```
+
+
+
+
+
+
+
+
+
+
+```{r}
+
+
+A_kmfit_trt <- survfit2(Y ~ myeloid$trt, data = myeloid, subset = flt3== "A") %>% 
+  ggsurvfit() +
+  labs(
+    title = "KM Plot - flt3 A",
+    x = "Time (Days)",
+    y = "Survival Probability (%)"
+  ) +
+  scale_ggsurvfit() +
+  geom_hline(yintercept = 0.5) +
+  scale_color_manual(values = c('blue', 'magenta'),
+                     labels = c("placebo", "treatment"))+
+  scale_fill_manual(values = c('blue','magenta'),
+                    labels = c('placebo', 'treatment'))+
+  add_confidence_interval()
+```
+
+
+
+
+
+```{r}
+
+B_kmfit_trt <- survfit2(Y ~ myeloid$trt, data = myeloid, subset = flt3 == "B") %>% 
+  ggsurvfit() +
+  labs(
+    title = "KM Plot - flt3 B",
+    x = "Time (Days)",
+    y = "Survival Probability (%)"
+  ) +
+  scale_ggsurvfit() +
+  geom_hline(yintercept = 0.5) +
+  scale_color_manual(values = c('blue', 'magenta'),
+                     labels = c("placebo", "treatment"))+
+  scale_fill_manual(values = c('blue','magenta'),
+                    labels = c('placebo', 'treatment'))+
+  add_confidence_interval()
+```
+
+
+
+
+
+
+
+```{r}
+C_kmfit_trt <- survfit2(Y ~ myeloid$trt, data = myeloid, subset = flt3 =="C") %>% 
+  ggsurvfit() +
+  labs(
+    title = "KM Plot - flt3 C",
+    x = "Time (Days)",
+    y = "Survival Probability (%)"
+  ) +
+  scale_ggsurvfit() +
+  geom_hline(yintercept = 0.5) +
+  scale_color_manual(values = c('blue', 'magenta'),
+                     labels = c("placebo", "treatment"))+
+  scale_fill_manual(values = c('blue','magenta'),
+                    labels = c('placebo', 'treatment'))+
+  add_confidence_interval()
+```
+
+
+
+
+
+
+
+```{r}
+
+library(gridExtra)
+grid.arrange(A_kmfit_trt, B_kmfit_trt, C_kmfit_trt, ncol=3)
+```
+
+
+```{r}
+survdiff(Surv(futime, death == 1) ~ trt, data = myeloid, subset=(flt3== "A"))
+```
+```{r}
+survdiff(Surv(futime, death == 1) ~ trt, data = myeloid, subset=(flt3== "B"))
+```
+```{r}
+survdiff(Surv(futime, death == 1) ~ trt, data = myeloid, subset=(flt3== "C"))
+```
+
+
+##### We fit the full model
+
+```{r}
+full.cox.ph <- coxph(Surv(futime, death == 1)~trt + flt3 + sex,data = myeloid)
+full.cox.ph
+```
+
+```{r}
+
+ggforest(
+  full.cox.ph,
+  main = "Hazard Ratio for Myeloid Data"
+  )
+```
+
+
+
+##### We fit the reduced model
+
+```{r}
+reduced.cox.ph <- coxph(Surv(futime, death == 1)~trt + flt3,data = myeloid)
+reduced.cox.ph
+```
+
+
+
+```{r}
+
+
+# lrtest: Likelihood Ratio Test of Nested Models
+lrtest(full.cox.ph, reduced.cox.ph)
+```
+
+The likelihood ratio statistic 2.0473 approximates the chi-square distribution with 1 degree of freedom under the null hypothesis.  The p-value >.1 = 1.1525 is significant, thus we accept the null hypothesis in favor of the reduced model.
+
+
+
+
+
+
+```{r}
+
+
+interaction <- coxph(Surv(futime, death == 1)~trt+flt3+(trt:flt3),
+                     data = myeloid)
+interaction
+```
+
+
+
+```{r}
+lrtest(cox.ph, interaction)
+
+```
+```{r}
+# Baseline Cox Model
+
+coxph(Y ~ trt + flt3, data = myeloid) %>%
+  survfit2() %>%
+  ggsurvfit() + 
+  scale_ggsurvfit() +
+  labs(
+    title = "Cox Model",
+    x = "Time (Days)",
+    y = "Survival Probability (%)"
+  ) +
+  geom_hline(yintercept = 0.5)
+```
+
+```{r}
+# Baseline Stratified Cox Model
+
+coxph(Y ~ trt + strata(flt3), data = myeloid) %>%
+  survfit2() %>%
+  ggsurvfit() + 
+  scale_ggsurvfit() +
+  labs(
+    title = "Stratified Cox Model",
+    x = "Time (Days)",
+    y = "Survival Probability (%)"
+  ) +
+  geom_hline(yintercept = 0.5) +
+  scale_color_manual(values = c('blue', 'magenta', "green"),
+                     labels = c("TKD Only", "Low ITD Ratio", "High ITD Ratio"))
+```
+
+
+```{r}
+# REGULAR COX MODEL
+cox.ph <- coxph(Surv(futime, death == 1) ~ trt + flt3, data = myeloid)
+#New data grid to include all combinations of factors
+newdat <- expand.grid(trt = c("A", "B"), flt3 = c("A", "B", "C"))
+```
+
+```{r}
+#Check that there are six categories
+summary(newdat)
+```
+
+```{r}
+#Fit the Cox model, one line per row in newdat table.
+fit <- survfit(cox.ph, newdata = newdat)
+#Graph
+ggsurvplot(
+  fit,
+  data = newdat,
+  legend.title = "trt : flt3",
+  legend.labs = paste(newdat$trt, newdat$flt3, sep = " : "),
+  conf.int = FALSE
+)
+```
+
+
+
+```{r}
+#Create newdata tables for each combination (6 groups). Combine groups by FLT3 status.
+g12 <- expand.grid(trt = c("A","B"), flt3 = c("A"))
+g34 <- expand.grid(trt = c("A","B"), flt3 = c("B"))
+g56 <- expand.grid(trt = c("A","B"), flt3 = c("C"))
+```
+
+```{r}
+#Create stratified Cox model.
+strat_cox.ph <- coxph(Surv(futime, death == 1)~trt + strata(flt3) ,data = myeloid)
+#Fit three separate models for each FLT3 status.
+strat_fit_12 <- survfit(strat_cox.ph, newdata=g12)
+strat_fit_34 <- survfit(strat_cox.ph, newdata=g34)
+strat_fit_56 <- survfit(strat_cox.ph, newdata=g56)
+```
+
+```{r}
+graph12 <- ggsurvplot(
+  strat_fit_12,
+  data=g12,
+  legend.title = "trt : flt3",
+  legend.labs = paste(g12$trt, g12$flt3, sep = " : "),
+  conf.int = FALSE
+)
+```
+
+```{r}
+graph34 <- ggsurvplot(
+  strat_fit_34,
+  data=g34,
+  legend.title = "trt : flt3",
+  legend.labs = paste(g34$trt, g34$flt3, sep = " : "),
+  conf.int = FALSE
+)
+```
+
+```{r}
+graph56 <- ggsurvplot(
+  strat_fit_56,
+  data=g56,
+  legend.title = "trt : flt3",
+  legend.labs = paste(g56$trt, g56$flt3, sep = " : "),
+  conf.int = FALSE
+)
+```
+
+```{r}
+grid.arrange(graph12$plot, graph34$plot, graph56$plot, ncol=3)
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
